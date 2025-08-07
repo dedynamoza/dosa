@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <title>DOSA METER</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', sans-serif;
+      background: linear-gradient(135deg, #1c1c1c, #2c2c2c);
+      color: white;
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+    }
+    #app {
+      display: flex;
+      width: 100%;
+    }
+    #cameraContainer {
+      flex: 1;
+      position: relative;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: #111;
+      border-right: 2px solid #444;
+    }
+    video {
+      width: 90%;
+      max-height: 90%;
+      border-radius: 16px;
+      object-fit: cover;
+    }
+    #dosaType {
+      position: absolute;
+      top: 20px;
+      font-size: 32px;
+      text-align: center;
+      width: 100%;
+      font-weight: bold;
+      text-shadow: 2px 2px 8px black;
+    }
+    #infoContainer {
+      flex: 1;
+      padding: 40px 30px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      background: #202020;
+      position: relative;
+    }
+    #scanBtn {
+      padding: 14px 28px;
+      font-size: 20px;
+      border: none;
+      background: #ff5555;
+      color: white;
+      border-radius: 12px;
+      cursor: pointer;
+      margin-bottom: 40px;
+      transition: background 0.3s;
+    }
+    #scanBtn:hover {
+      background: #ff7777;
+    }
+    #percentage {
+      font-size: 48px;
+      margin-bottom: 20px;
+      color: #FFD700;
+      font-weight: bold;
+      text-shadow: 2px 2px 10px black;
+    }
+    #dosaList {
+      display: none;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 10px;
+      max-width: 90%;
+      margin-top: 20px;
+    }
+    .dosaItem {
+      background: #fff;
+      color: #000;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-weight: bold;
+      animation: fadein 0.5s ease;
+    }
+    @keyframes fadein {
+      from { opacity: 0; transform: scale(0.7); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    .scan-line {
+      position: absolute;
+      width: 100%;
+      height: 4px;
+      background: red;
+      opacity: 0.7;
+      animation: scan 3s ease-in-out 2;
+    }
+    @keyframes scan {
+      0% { top: 0%; }
+      25% { top: 100%; }
+      50% { top: 0%; }
+      75% { top: 100%; }
+      100% { top: 0%; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="cameraContainer">
+      <video id="video" autoplay playsinline muted></video>
+      <div class="scan-line" id="scanLine" style="display:none;"></div>
+      <div id="dosaType"></div>
+    </div>
+    <div id="infoContainer">
+      <button id="scanBtn">🔍 Scan Dosa</button>
+      <div id="percentage"></div>
+      <div id="dosaList"></div>
+    </div>
+  </div>
+
+  <script>
+    const dosaDescriptions = [
+      "Mabuk", "Judi", "Nyewa LC", "Pijet Plus Plus", "Mabok",
+      "Korupsi", "Klepto", "Tukang Ngintip", "Selingkuh", "Tukang Gosip",
+      "Tukang Bully", "Tukang nyerobot antrian", "Buzzer", "anak durhaka",
+      "suka sesama jenis", "makan gapernah bayar", "minta ditraktir terus",
+      "BAB gapernah disiram", "gapernah ibadah"
+    ];
+
+    const dosaMapping = {
+      ringan: ["Tukang Ngintip", "Tukang nyerobot antrian", "BAB gapernah disiram"],
+      berat: ["Mabuk", "Judi", "Nyewa LC", "gapernah ibadah", "Tukang Gosip", "Korupsi", "Klepto", "Mabok", "Pijet Plus Plus", "anak durhaka", "suka sesama jenis"],
+      kakap: ["Mabuk", "Judi", "Nyewa LC", "Pijet Plus Plus", "Mabok", "Korupsi", "Klepto", "Tukang Ngintip", "Selingkuh", "Tukang Gosip", "anak durhaka", "suka sesama jenis", "makan gapernah bayar", "gapernah ibadah"],
+      jahanam: dosaDescriptions
+    };
+
+    const dosaTiers = [
+      { max: 10, label: "😇 Hamba Soleh", color: "#00FFAA", level: [] },
+      { max: 20, label: "😅 Pendosa Ringan", color: "#AAFF00", level: dosaMapping.ringan },
+      { max: 50, label: "😬 Pendosa Berat", color: "#FFAA00", level: dosaMapping.berat },
+      { max: 70, label: "😈 Pendosa Kelas Kakap", color: "#FF5500", level: dosaMapping.kakap },
+      { max: 100, label: "💀 Penghuni Neraka Jahanam", color: "#FF0000", level: dosaMapping.jahanam }
+    ];
+
+    const scanBtn = document.getElementById("scanBtn");
+    const video = document.getElementById("video");
+    const dosaList = document.getElementById("dosaList");
+    const scanLine = document.getElementById("scanLine");
+    const dosaType = document.getElementById("dosaType");
+    const percentage = document.getElementById("percentage");
+
+    navigator.mediaDevices.getUserMedia({ video: true })
+      .then(stream => { video.srcObject = stream; });
+
+    function startScan() {
+      scanBtn.disabled = true;
+      dosaList.innerHTML = '';
+      dosaList.style.display = 'none';
+      dosaType.textContent = '';
+      percentage.textContent = '';
+      scanLine.style.display = 'block';
+
+      setTimeout(showResult, 3500);
+    }
+
+    function showResult() {
+      const percent = Math.floor(Math.random() * 101);
+      percentage.textContent = percent + "% Dosa";
+      const tier = dosaTiers.find(t => percent <= t.max);
+      dosaType.textContent = tier.label;
+      dosaType.style.color = tier.color;
+
+      // Tampilkan word cloud dosa
+      dosaList.innerHTML = '';
+      (tier.level.length ? tier.level : []).forEach(d => {
+        const item = document.createElement('div');
+        item.className = 'dosaItem';
+        item.style.fontSize = `${Math.floor(Math.random() * 20 + 12)}px`;
+        item.style.background = `hsl(${Math.random() * 360}, 70%, 60%)`;
+        item.textContent = d;
+        dosaList.appendChild(item);
+      });
+      dosaList.style.display = 'flex';
+
+      scanLine.style.display = 'none';
+      scanBtn.disabled = false;
+    }
+
+    scanBtn.addEventListener('click', startScan);
+  </script>
+</body>
+</html>
